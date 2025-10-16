@@ -1,0 +1,83 @@
+If you're parsing a file, like JSON, you might do it something like this...
+```odin
+for byte in json_data {
+    switch byte {
+        case '{':
+            // Object handling
+        case '[':
+            // Array handling
+        case '"':
+            // String handling
+        case '0'..<'9':
+            // Number handling
+        // true, false, null...
+    }
+}
+```
+
+And this could work fine, your parser can happily chug along, parsing data until... uh oh
+```json
+{
+    "user": }
+```
+Our current implementation would skip right over this, though a better implementation would probably hit an infinite loop here.
+What *should* we do? Clearly, this is wrong. The user has made a mistake. Maybe it's fine for our program to loop forever, maybe it's fine for it to fall apart.
+Sometimes it is, but for the sake of this video, let's say this is a user-facing parser, so we'd like to inform them of this mistake.
+
+We could spend time pondering what the user meant here if we wanted: I'd guess they wanted to open an object, instead of close one, but maybe this user has chosen to name themselves '}', and they wanted to use quotation marks. It could also be the case that this is a realtime parser, like inside a code editor, in which case we have to consider that the user probably just isn't done yet. Understanding the user's intent can be helpful, but it really doesn't matter to us right now. This is wrong, and we have to do something about it. 
+
+Some languages build error handling into their syntax, and I'll cover them a bit, but fundamentally I'd say every single one of these languages is bad in this regard. Exceptions get ragged on a lot in this discussion, but I'd argue there are some cases where that model really does make sense. The issue is not that error propagation never makes sense, the issue is that the language assumes it makes sense for our use case. JSON supports arbitrary nesting, so recursion is a natural way to represent this. In this case, exceptions are a perfectly reasonable model. Any step of the parser can throw an exception, and that exception can unwind the call stack, and display that error to the user, without having to duplicate any handling code.
+
+There are plenty of cases, however, where propagation does not make sense. For example, a library might want to return an error directly to the programmer, who can do whatever they want with it. Other times, you don't even want to worry handling about the error. You might want to totally ignore it, or you might want to just crash the program. On top of all of that, you might want to transform these errors.
+
+So clearly, a language should have a whole suite of advanced error handling techniques, right? Well, probably not. We're writing code, and most of these operations are trivial for any language in the past 50 years. Wanting to propagate, transform, or simply ignore data sounds like basic control flow that's existed forever. Go does this, sorta! A function returns an error, and you use regular code to deal with it. Unfortunately, Go still has a special error type, and also the error handling is pretty messy. You sometimes see something like this in C, GLFW functions will return an error code, and you can call the global glfwGetError function to get the most recent error. That's reasonable, since C doesn't give you a great way to return multiple values.
+
+Zig is a huge troublemaker in this regard, it has special syntax for error returns, it has special error types, it has try and catch, and even a special errdefer keyword for when things go wrong. On top of that, Zig errors aren't even useful! All you can store in an error is a name, it's just a special type of enum.
+
+Rust does a pretty good job here, I'd say. Not only does it use unions (though it calls them enums) for errors, the language still provides special syntax sugar for dealing with this stuff. If you like this, that's great! I really don't like Rust very much, so I'm going to talk about Odin. Odin uses multiple return values to do errors, in a similar way to Go, but it also has a handful of mechanisms built into the language to make it much nicer than `if err != nil`. Of course, you can use `if err != nil`, and that's plenty useful in cases where you really do care about the error, but honestly, you often don't care about the error.
+
+Odin has four special keywords for handling. Now, this might seem hypocritical given what I said about Zig, but as you'll see, these keywords don't serve to treat errors as special, they serve to make working with these other values feel much more normal. Odin's four keywords are:
+- or_return
+- or_break
+- or_continue
+- or_else
+
+These all do similar things, but not the exact same thing. Now, you could argue that these could be one keyword, you could use logical or, whatever. I agree that it's maybe a bit ugly, but that's ultimately not a discussion that changes what I'm talking about, so just ignore it.
+
+All of these keywords are build to work on multi-valued expressions, though they also work for single-valued ones. Odin's or_return is probably the most familiar one to you, it's like Zig's try and Rust's question mark operator. Using or_return looks something like this:
+```odin
+x, err := do_thing()
+
+if err != nil {
+    return err
+}
+
+// Roughly equivalent to
+```
+x := do_thing() or_return
+```
+
+Technically, or_return has special behavior inside a function that returns multiple values. You can read more about it in the description, but for now I'm going to pretend it simply returns the zero value for all returns except for the last, which is how it's used in most cases.
+
+Knowing how or_return works, you should be able to intuit how or_break and or_continue works, but or_else is a bit different. Rust has something a bit similar, from what I can tell it's closest to `unwrap_or_else`, except you dont need weird closure nonsense, because it's just an operator. Now, let's go through a few different ways.
+
+First, we're gonna revisit the JSON parser example. I'll admit that this may be *too good* of an example, because this file contains 61 or_returns in 300 lines, but let's look at the structure. At the very top level you can see we have error formatting and handling, and this is the only handling we need in the entire file. Almost every procedure inside this file returns a Maybe(Json_Error), which allows us to use or_return on all of these procedures. Most of them won't generate errors inside themselves, we only actually emit errors in 6 places, but we can seamlessly propagate them up to the top of the file. It's worth mentioning that in this specific example, you could just handle inside the `error` procedure, but in general you can see why you'd want this error value at the top.
+
+Additionally, you can see a neat use of `or_else` at the top of the file. Since a failure to open the file isn't a recoverable error in our case, we just panic. If you're wondering how we can assign this panic procedure to the data variable, that's just a trick of Odin's type system. Since this procedure will never actually return, the type system knows that it's fine to use for any type.
+
+
+Last thing, I want to talk for a second about what odin actually considers to be a "bad" value in the case of the `or_*` keywords. The in-language errors say it needs to be an ""optional ok" like value, or an n-valued expression where the last value is either a boolean or can be compared against 'nil'", which is a bit difficult to parse. Firstly, an "optional ok" like value is a value that can optionally have a second boolean value, like a union type assertion or a map lookup
+
+```odin
+foo_1 := a_maybe.? // Panics when `a_maybe` is empty
+foo_2, ok := a_maybe.? // ok is false when `a_maybe` is empty
+
+value := a_map["key"] // `value` is zeroed when the key is not present
+value, ok2 := a_map["key"] // `ok2` is false when the key is not present
+```
+
+The behavior here is pretty easy to understand, the `or_*` procs simply check that `ok` value. As for "an n-valued expression where the last value is either a boolean or can be compared against 'nil'", that just means that Odin will always treat the last value as the important one for error handling. If it's a bool, `false` means the error case, if it's a nil, `nil` is the success case. Note that in Odin, `nil` isn't a single value, it's effectively an expression whose type depends on what it's being compared against. So a union can be nil, which means it's holding no data, and an enum can be nil, which means it's holding zero (whether or not that's a valid variant). You will find a slightly odd case, because pointers can of course be nil, but usually a nil pointer is the error case. Odin doesn't give special handling here, so you probably don't want to use the `or_*` keywords on them.
+
+So, in general I'd argue that giving the programmer total control of what it means to be an error makes everyone's life simpler, but that doesn't mean you can't provide some common simplicities. The idea of an error type doesn't really make sense, because an error isn't much different than a regular value, and if your language uses "errors as values", it'd be stupid to make them not work like values.
+
+Alright, I'm done. If you think I'm right, you should subscribe, if you think I'm wrong, you should comment, bye now!
