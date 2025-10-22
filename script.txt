@@ -1,3 +1,5 @@
+Hi, I'm rats and I think most languages do errors pretty stupidly.
+
 If you're parsing a file, like JSON, you might do it something like this...
 ```odin
 for byte in json_data {
@@ -10,7 +12,7 @@ for byte in json_data {
             // String handling
         case '0'..<'9':
             // Number handling
-        // true, false, null...
+        // TODO: true, false, null...
     }
 }
 ```
@@ -36,13 +38,13 @@ Zig is a huge troublemaker in this regard, it has special syntax for error retur
 
 Rust does a pretty good job here, I'd say. Not only does it use unions (though it calls them enums) for errors, the language still provides special syntax sugar for dealing with this stuff. If you like this, that's great! I really don't like Rust very much, so I'm going to talk about Odin. Odin uses multiple return values to do errors, in a similar way to Go, but it also has a handful of mechanisms built into the language to make it much nicer than `if err != nil`. Of course, you can use `if err != nil`, and that's plenty useful in cases where you really do care about the error, but honestly, you often don't care about the error.
 
-Odin has four special keywords for handling. Now, this might seem hypocritical given what I said about Zig, but as you'll see, these keywords don't serve to treat errors as special, they serve to make working with these other values feel much more normal. Odin's four keywords are:
+Odin has four special keywords for handling. Now, this might seem hypocritical given what I said about Zig, but as you'll see, these keywords don't serve to treat errors as special values, they serve to make working with these other values feel much more normal. Odin's four keywords are:
 - or_return
 - or_break
 - or_continue
 - or_else
 
-These all do similar things, but not the exact same thing. Now, you could argue that these could be one keyword, you could use logical or, whatever. I agree that it's maybe a bit ugly, but that's ultimately not a discussion that changes what I'm talking about, so just ignore it.
+These all do similar things, but not the exact same thing. Now, you could argue that these could be one keyword, you could use logical or, and have these control flow keywords be expressions, whatever. I agree that it's maybe a bit ugly, but that's ultimately not a discussion that changes what I'm talking about, so just ignore it.
 
 All of these keywords are build to work on multi-valued expressions, though they also work for single-valued ones. Odin's or_return is probably the most familiar one to you, it's like Zig's try and Rust's question mark operator. Using or_return looks something like this:
 ```odin
@@ -77,6 +79,12 @@ value, ok2 := a_map["key"] // `ok2` is false when the key is not present
 ```
 
 The behavior here is pretty easy to understand, the `or_*` procs simply check that `ok` value. As for "an n-valued expression where the last value is either a boolean or can be compared against 'nil'", that just means that Odin will always treat the last value as the important one for error handling. If it's a bool, `false` means the error case, if it's a nil, `nil` is the success case. Note that in Odin, `nil` isn't a single value, it's effectively an expression whose type depends on what it's being compared against. So a union can be nil, which means it's holding no data, and an enum can be nil, which means it's holding zero (whether or not that's a valid variant). You will find a slightly odd case, because pointers can of course be nil, but usually a nil pointer is the error case. Odin doesn't give special handling here, so you probably don't want to use the `or_*` keywords on them.
+
+Recently, I've been hearing a lot about the C3 language. In general, it's not a language I particularly care for, but I can see why some people like it. The errors, however, are borderline inexcusable. On the surface, C3 uses the idea of an Optional to represent an error. Except, they really aren't optionals. An optional in C3 contains some data, or an "excuse". An excuse, as they call it, is effectively an error code, that represents why something went wrong. So really, C3 falls into the same trap as so many of these other languages, where it's impossible to attach data to an error. What actually *is* an excuse though? Well, it's a value of type "fault". So we're back again with custom special types just for errors.
+
+C3 also has a `catch` keyword, which can be used in combination with an `if` statement, to run code, and extract the error if it exists. This is another great example of a language providing special treatment to errors, with syntax that wouldn't be necessary if errors were standard values. They have a special unwrapping operator, try and catch keywords, a special rethrow operator, special rules about implicitly unwrapping inside function parameters, another special operator for panic on fault, ANOTHER special operator for modifying the value, and a complicated way to combine these operators for modifying a propagated error. On top of that, they have a number of macros built in to the language for extra error handling, just in case the three keywords and four operators weren't enough.
+
+The worst part of this, though, isn't even that. The worst part is that the way you define these "fault"s is with ANOTHER special keyword! C3's faults are effectively a global enum that any module is able to add to, though the faults are still somewhat namespaced at least.
 
 So, in general I'd argue that giving the programmer total control of what it means to be an error makes everyone's life simpler, but that doesn't mean you can't provide some common simplicities. The idea of an error type doesn't really make sense, because an error isn't much different than a regular value, and if your language uses "errors as values", it'd be stupid to make them not work like values.
 
