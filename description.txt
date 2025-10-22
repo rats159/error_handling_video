@@ -1,3 +1,11 @@
+Error handling sucks in a lot of languages, like Rust, Zig, C3, Go, C, Java, and more. In this video I go over why I believe odin did it best, and what all these other languages keep getting wrong.
+------
+Github repo including example Odin code, video script, animations, and this description:
+https://github.com/rats159/error_handling_video
 ------
 About multiple returns inside multi-return functions:
+
 Odin supports an arbitrary number of return values, so when you use something like `or_return`, Odin has to figure out how to determine what all of these values are. Odin requires you to use named returns in these cases, because similar to Go, it supports named and thus naked returns. It means that `or_return` ONLY sets the last value, and then naked returns from the function, leaving every other value in whatever state you left it. I think this is purely bad design on Odin's part, and it would be a much better language if it simply zeroed the return values, but there are some reasons for why it doesn't do that. Regardless, I tend to prefix all my named returns with an underscore, to signify that I'm not actually using them, and instead leaving them all zero
+------
+This video was made with Motion Canvas
+https://motioncanvas.io/
