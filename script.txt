@@ -88,4 +88,6 @@ The worst part of this, though, isn't even that. The worst part is that the way 
 
 So, in general I'd argue that giving the programmer total control of what it means to be an error makes everyone's life simpler, but that doesn't mean you can't provide some common simplicities. The idea of an error type doesn't really make sense, because an error isn't much different than a regular value, and if your language uses "errors as values", it'd be stupid to make them not work like values.
 
+To go along with this video, I've written a JSON parser in Odin, which makes extensive use of advanced error handling, using the Maybe type, and structs. It's in the github repo for this video, alongside this script and the source code for these animations, linked in the description below
+
 Alright, I'm done. If you think I'm right, you should subscribe, if you think I'm wrong, you should comment, bye now!
